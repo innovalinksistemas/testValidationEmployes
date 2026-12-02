@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" role="img" aria-label="Foto de referencia">
+  <rect width="300" height="300" fill="#cbd5e1"/>
+  <circle cx="150" cy="118" r="58" fill="#94a3b8"/>
+  <path d="M40 300c0-66 49-112 110-112s110 46 110 112z" fill="#94a3b8"/>
+  <text x="150" y="288" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" fill="#475569">FOTO DE REFERENCIA</text>
+</svg>
