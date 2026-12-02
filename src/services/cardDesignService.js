@@ -1,17 +1,15 @@
-import { http, HttpError } from './http'
+import { loadDb, saveDb } from './localDb'
 
 // Diseño de la credencial (uno solo para toda la empresa).
-// En json-server es un recurso singular: GET/PUT /cardDesign
+// Por ahora se guarda en el navegador (localDb.js).
 
 export async function getCardDesign() {
-  try {
-    return await http('/cardDesign')
-  } catch (e) {
-    if (e instanceof HttpError && e.status === 404) return {}
-    throw e
-  }
+  return loadDb().cardDesign || {}
 }
 
 export async function saveCardDesign(design) {
-  return http('/cardDesign', { method: 'PUT', body: design })
+  const db = loadDb()
+  db.cardDesign = JSON.parse(JSON.stringify(design))
+  saveDb(db)
+  return db.cardDesign
 }
