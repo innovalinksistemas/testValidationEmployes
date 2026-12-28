@@ -1,9 +1,16 @@
 import { ref } from 'vue'
 import { getCardDesign, saveCardDesign } from '../services/cardDesignService'
 
+export const CARD_FONTS = {
+  sans: 'ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif',
+  serif: 'Georgia, "Times New Roman", serif',
+  rounded: '"Trebuchet MS", "Segoe UI", sans-serif',
+}
+
 export const DEFAULT_DESIGN = {
   orientation: 'vertical', // 'vertical' | 'horizontal'
   // Encabezado
+  showHeader: true,
   companyName: 'Mi Empresa',
   subtitle: 'Credencial de colaborador',
   logo: '', // dataURL
@@ -22,13 +29,25 @@ export const DEFAULT_DESIGN = {
   accentColor: '#059669',
   font: 'sans', // 'sans' | 'serif' | 'rounded'
   // Foto
+  showPhoto: false,
   photoShape: 'rounded', // 'rounded' | 'circle' | 'square'
+  // QR
+  qrOffset: 6, // mm que se sube el QR respecto a su posición base
   // Campos visibles
   showCargo: true,
-  showDepartamento: true,
-  showCedula: true,
+  showDepartamento: false,
+  showCedula: false,
   showFooter: true,
   footerText: 'Presente este código QR para validar su estado',
+  // Reverso (igual para todos los empleados)
+  showBack: false,
+  backBgColor: '#ffffff',
+  backBgImage: '', // dataURL
+  backQrImage: '', // dataURL
+  backQrSize: 30, // mm
+  backQrOffset: 0, // mm hacia arriba desde el centro
+  backText: '',
+  backTextColor: '#0f172a',
 }
 
 /** Plantillas: solo cambian colores/fondo, no el nombre, logo ni campos. */

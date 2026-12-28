@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import CardBack from '../../components/CardBack.vue'
 import EmployeeQrCard from '../../components/EmployeeQrCard.vue'
 import StatusBadge from '../../components/StatusBadge.vue'
 import {
@@ -22,7 +23,17 @@ const router = useRouter()
 
 const isNew = computed(() => !props.id)
 const employee = ref(null)
-const form = reactive({ cedula: '', nombre: '', cargo: '', departamento: '', email: '', fechaIngreso: '', foto: '' })
+const form = reactive({
+  numeroEmpleado: '',
+  nombre: '',
+  cedula: '',
+  codigoContrato: '',
+  nac: '',
+  departamento: '',
+  categoria: '',
+  puesto: '',
+  foto: '',
+})
 const photoError = ref('')
 
 async function onPhotoSelected(e) {
@@ -59,8 +70,7 @@ onMounted(() => {
 async function validate() {
   Object.keys(fieldErrors).forEach((k) => delete fieldErrors[k])
   if (!form.nombre.trim()) fieldErrors.nombre = 'El nombre es obligatorio'
-  if (!form.cargo.trim()) fieldErrors.cargo = 'El cargo es obligatorio'
-  if (form.email && !/^\S+@\S+\.\S+$/.test(form.email)) fieldErrors.email = 'Correo no válido'
+  if (!form.puesto.trim()) fieldErrors.puesto = 'El puesto es obligatorio'
   if (isNew.value) {
     const ced = normalizeCedula(form.cedula)
     if (!ced) fieldErrors.cedula = 'La cédula es obligatoria'
@@ -73,7 +83,7 @@ async function validate() {
 async function onSubmit() {
   notice.value = ''
   try {
-    if (!(await validate())) return
+    if (!(await act(validate))) return
     const saved = await save()
     if (isNew.value) {
       router.replace({ path: `/admin/empleados/${saved.id}`, query: { creado: '1' } })
@@ -82,18 +92,23 @@ async function onSubmit() {
       notice.value = 'Cambios guardados'
     }
   } catch {
-    /* mostrado vía saveError */
+    /* mostrado vía actError / saveError */
   }
 }
 
 async function toggleStatus() {
-  const next = employee.value.estado === 'activo' ? 'inactivo' : 'activo'
+  const next = !employee.value.activo
   employee.value = await act(() => setEmployeeStatus(employee.value.id, next)).catch(() => employee.value)
 }
 
 async function doRegenerate() {
-  employee.value = await act(() => regenerateQr(employee.value.id)).catch(() => employee.value)
+  notice.value = ''
   confirmRegen.value = false
+  try {
+    employee.value = await act(() => regenerateQr(employee.value.id))
+  } catch {
+    return // mostrado vía actError
+  }
   notice.value = 'Se generó un nuevo QR. El anterior ya no es válido.'
 }
 
@@ -120,7 +135,7 @@ const inputClass =
       </h1>
       <div v-if="employee" class="flex items-center gap-2 mt-1 text-sm text-slate-600">
         <span class="font-mono">Cédula {{ formatCedula(employee.id) }}</span>
-        <StatusBadge :estado="employee.estado" />
+        <StatusBadge :activo="employee.activo" />
       </div>
     </div>
 
@@ -187,22 +202,29 @@ const inputClass =
             <p v-else-if="!isNew" class="text-xs text-slate-500 mt-1">La cédula es el ID y no se puede modificar.</p>
           </div>
           <div>
-            <label class="block text-sm font-medium mb-1" for="email">Correo</label>
-            <input id="email" v-model="form.email" type="email" :class="inputClass" />
-            <p v-if="fieldErrors.email" class="text-xs text-red-600 mt-1">{{ fieldErrors.email }}</p>
+            <label class="block text-sm font-medium mb-1" for="numeroEmpleado">No. de empleado</label>
+            <input id="numeroEmpleado" v-model="form.numeroEmpleado" :class="inputClass" />
           </div>
           <div>
-            <label class="block text-sm font-medium mb-1" for="cargo">Cargo *</label>
-            <input id="cargo" v-model="form.cargo" :class="inputClass" />
-            <p v-if="fieldErrors.cargo" class="text-xs text-red-600 mt-1">{{ fieldErrors.cargo }}</p>
+            <label class="block text-sm font-medium mb-1" for="codigoContrato">Código de contrato</label>
+            <input id="codigoContrato" v-model="form.codigoContrato" :class="inputClass" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1" for="nac">Nacionalidad</label>
+            <input id="nac" v-model="form.nac" :class="inputClass" />
           </div>
           <div>
             <label class="block text-sm font-medium mb-1" for="departamento">Departamento</label>
             <input id="departamento" v-model="form.departamento" :class="inputClass" />
           </div>
           <div>
-            <label class="block text-sm font-medium mb-1" for="fechaIngreso">Fecha de ingreso</label>
-            <input id="fechaIngreso" v-model="form.fechaIngreso" type="date" :class="inputClass" />
+            <label class="block text-sm font-medium mb-1" for="categoria">Categoría</label>
+            <input id="categoria" v-model="form.categoria" :class="inputClass" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1" for="puesto">Puesto *</label>
+            <input id="puesto" v-model="form.puesto" :class="inputClass" />
+            <p v-if="fieldErrors.puesto" class="text-xs text-red-600 mt-1">{{ fieldErrors.puesto }}</p>
           </div>
         </div>
 
@@ -219,12 +241,12 @@ const inputClass =
             type="button"
             :disabled="acting"
             class="px-4 py-2 rounded-lg border font-medium disabled:opacity-50"
-            :class="employee.estado === 'activo'
+            :class="employee.activo
               ? 'border-red-300 text-red-700 hover:bg-red-50'
               : 'border-emerald-300 text-emerald-700 hover:bg-emerald-50'"
             @click="toggleStatus"
           >
-            {{ employee.estado === 'activo' ? 'Dar de baja' : 'Reactivar' }}
+            {{ employee.activo ? 'Dar de baja' : 'Reactivar' }}
           </button>
         </div>
       </form>
@@ -232,6 +254,7 @@ const inputClass =
       <!-- Credencial QR -->
       <section v-if="employee" class="flex flex-col items-center gap-3 print:block">
         <EmployeeQrCard ref="card" :employee="employee" />
+        <CardBack />
         <div class="flex gap-2 print:hidden">
           <button class="px-3 py-2 rounded-lg bg-slate-900 text-white text-sm hover:bg-slate-700" @click="printCard">
             Imprimir

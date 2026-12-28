@@ -17,7 +17,7 @@ function loadImage(file) {
 
 /**
  * Recorta al centro en cuadrado, reduce la imagen y la devuelve como dataURL JPEG.
- * En el demo la foto se guarda en db.json; en producción se subiría a un almacenamiento de archivos.
+ * La foto se guarda en la columna "foto" de la tabla empleados.
  */
 export async function imageFileToDataUrl(file, size = 320, quality = 0.82) {
   const img = await loadImage(file)

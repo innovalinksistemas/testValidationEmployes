@@ -1,74 +1,68 @@
-import { HttpError } from './http'
-import { loadDb, saveDb } from './localDb'
+import { getSupabase, query } from './supabase'
 import { normalizeCedula } from '../utils/cedula'
 import { config, photoOf } from '../config'
 
-// NOTA DE MIGRACIÓN: por ahora los datos viven en el navegador (localDb.js).
-// La generación del token QR y las fechas deben pasar al backend real cuando exista.
+// Empleados en la tabla "empleados" de Supabase (ver supabase/schema.sql).
 // El ID del empleado es su cédula (normalizada: solo dígitos/letras).
 
-const today = () => new Date().toISOString().slice(0, 10)
+// Campo en la app -> columna en la tabla
+const COLUMNS = {
+  id: 'cedula',
+  numeroEmpleado: 'numero_empleado',
+  nombre: 'nombre',
+  codigoContrato: 'codigo_contrato',
+  activo: 'activo',
+  nac: 'nac',
+  departamento: 'departamento',
+  categoria: 'categoria',
+  puesto: 'puesto',
+  foto: 'foto',
+  qrToken: 'qr_token',
+}
+const SELECT = Object.entries(COLUMNS)
+  .map(([field, column]) => `${field}:${column}`)
+  .join(',')
 
-function newToken() {
-  if (globalThis.crypto?.randomUUID) return crypto.randomUUID()
-  // Respaldo para contextos no seguros (HTTP sin localhost)
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0
-    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16)
-  })
+// Supabase devuelve como máximo 1000 filas por consulta
+const PAGE_SIZE = 1000
+
+const table = () => getSupabase().from('empleados')
+
+const toRow = (data) => Object.fromEntries(Object.entries(data).map(([field, v]) => [COLUMNS[field], v]))
+
+function required(employee) {
+  if (!employee) throw new Error('Empleado no encontrado')
+  return employee
 }
 
-const clone = (v) => (v ? JSON.parse(JSON.stringify(v)) : v)
-
-function notFound() {
-  return new HttpError(404, 'Empleado no encontrado')
-}
-
-/** Aplica cambios a un empleado existente y guarda. */
-function patch(cedula, changes) {
-  const db = loadDb()
-  const emp = db.employees.find((e) => e.id === normalizeCedula(cedula))
-  if (!emp) throw notFound()
-  Object.assign(emp, changes)
-  saveDb(db)
-  return clone(emp)
+async function patch(cedula, changes) {
+  return required(
+    await query(table().update(toRow(changes)).eq('cedula', normalizeCedula(cedula)).select(SELECT).maybeSingle()),
+  )
 }
 
 export async function listEmployees() {
-  return loadDb().employees.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+  const all = []
+  let page
+  do {
+    page = await query(table().select(SELECT).order('cedula').range(all.length, all.length + PAGE_SIZE - 1))
+    all.push(...page)
+  } while (page.length === PAGE_SIZE)
+  return all.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
 }
 
 export async function getEmployee(cedula) {
-  const emp = await findByCedula(cedula)
-  if (!emp) throw notFound()
-  return emp
-}
-
-async function findByCedula(cedula) {
-  const id = normalizeCedula(cedula)
-  return loadDb().employees.find((e) => e.id === id) || null
+  return required(await query(table().select(SELECT).eq('cedula', normalizeCedula(cedula)).maybeSingle()))
 }
 
 export async function cedulaExists(cedula) {
-  return (await findByCedula(cedula)) !== null
+  return (await query(table().select('cedula').eq('cedula', normalizeCedula(cedula)).maybeSingle())) !== null
 }
 
+/** El estado inicial y el token del QR los asigna la base de datos. */
 export async function createEmployee(data) {
-  const employee = {
-    id: normalizeCedula(data.cedula),
-    ...clean(data),
-    estado: 'activo',
-    fechaIngreso: data.fechaIngreso || today(),
-    fechaBaja: null,
-    qrToken: newToken(),
-  }
-  const db = loadDb()
-  if (db.employees.some((e) => e.id === employee.id)) {
-    throw new HttpError(409, 'Ya existe un empleado con esta cédula')
-  }
-  db.employees.push(employee)
-  saveDb(db)
-  return clone(employee)
+  const employee = { id: normalizeCedula(data.cedula), ...clean(data) }
+  return query(table().insert(toRow(employee)).select(SELECT).single())
 }
 
 /** La cédula (ID) no se modifica; solo los demás datos. */
@@ -76,41 +70,36 @@ export async function updateEmployee(cedula, data) {
   return patch(cedula, clean(data))
 }
 
-export async function setEmployeeStatus(cedula, estado) {
-  const body = estado === 'activo' ? { estado, fechaBaja: null } : { estado: 'inactivo', fechaBaja: today() }
-  return patch(cedula, body)
+export async function setEmployeeStatus(cedula, activo) {
+  return patch(cedula, { activo })
 }
 
 /** Genera un nuevo token: el QR anterior deja de ser válido. */
 export async function regenerateQr(cedula) {
-  return patch(cedula, { qrToken: newToken() })
+  return required(
+    await query(
+      getSupabase().rpc('regenerar_qr', { p_cedula: normalizeCedula(cedula) }).select(SELECT).maybeSingle(),
+    ),
+  )
 }
 
 /**
  * Valida el contenido leído de un QR (token) o una cédula escrita a mano.
- * - Activo: devuelve solo el puesto (cargo) y, si está habilitado, la fotografía.
- * - Inactivo o no encontrado: no devuelve ningún dato del empleado.
- * En el backend real esto sería un endpoint tipo GET /validate/:token.
+ * Es público: usa la función validar_credencial, que solo devuelve el puesto y la foto
+ * de empleados activos, y ningún dato si está inactivo o no existe.
  */
 export async function validateCredential(raw) {
-  const value = String(raw || '').trim()
-  if (!value) return { result: 'invalido', employee: null }
-
-  const looksLikeCedula = /^[\d\s-]{6,20}$/.test(value)
-  const emp = looksLikeCedula
-    ? await findByCedula(value)
-    : loadDb().employees.find((e) => e.qrToken === value)
-
-  if (!emp) return { result: 'invalido', employee: null }
-  if (emp.estado !== 'activo') return { result: 'inactivo', employee: null }
-  return {
-    result: 'activo',
-    employee: config.showPhotoOnScan ? { cargo: emp.cargo, foto: photoOf(emp) } : { cargo: emp.cargo },
-  }
+  const { result, puesto, foto } = await query(
+    getSupabase().rpc('validar_credencial', { valor: String(raw || '').trim() }),
+  )
+  if (result !== 'activo') return { result, employee: null }
+  return { result, employee: config.showPhotoOnScan ? { puesto, foto: photoOf({ foto }) } : { puesto } }
 }
 
 function clean(data) {
-  const fields = ['nombre', 'cargo', 'departamento', 'email', 'fechaIngreso', 'foto']
+  const fields = [
+    'numeroEmpleado', 'nombre', 'codigoContrato', 'nac', 'departamento', 'categoria', 'puesto', 'foto',
+  ]
   return Object.fromEntries(
     fields.filter((f) => data[f] !== undefined).map((f) => [f, String(data[f] ?? '').trim()]),
   )

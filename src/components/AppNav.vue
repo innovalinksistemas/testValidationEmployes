@@ -1,5 +1,6 @@
 <script setup>
 import { useRoute } from 'vue-router'
+import { session, signOut } from '../services/authService'
 
 const route = useRoute()
 const links = [
@@ -26,6 +27,14 @@ const links = [
         >
           {{ l.label }}
         </RouterLink>
+        <button
+          v-if="session"
+          type="button"
+          class="px-3 py-1.5 rounded-md text-sm whitespace-nowrap text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+          @click="signOut"
+        >
+          Salir
+        </button>
       </nav>
     </div>
   </header>

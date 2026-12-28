@@ -1,15 +1,15 @@
-import { loadDb, saveDb } from './localDb'
+import { getSupabase, query } from './supabase'
 
-// Diseño de la credencial (uno solo para toda la empresa).
-// Por ahora se guarda en el navegador (localDb.js).
+// Diseño de la credencial (uno solo para toda la empresa): fila única de "configuracion".
 
 export async function getCardDesign() {
-  return loadDb().cardDesign || {}
+  const row = await query(getSupabase().from('configuracion').select('diseno_tarjeta').eq('id', 1).maybeSingle())
+  return row?.diseno_tarjeta || {}
 }
 
 export async function saveCardDesign(design) {
-  const db = loadDb()
-  db.cardDesign = JSON.parse(JSON.stringify(design))
-  saveDb(db)
-  return db.cardDesign
+  const row = await query(
+    getSupabase().from('configuracion').upsert({ id: 1, diseno_tarjeta: design }).select('diseno_tarjeta').single(),
+  )
+  return row.diseno_tarjeta
 }

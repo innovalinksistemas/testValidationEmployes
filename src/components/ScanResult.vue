@@ -40,7 +40,7 @@ const view = computed(() => {
       />
       <p v-if="employee.foto" class="text-xs text-white/80 mb-3">Verifique que la foto coincida con la persona</p>
       <div class="text-white/70 text-xs uppercase">Puesto</div>
-      <div class="text-xl font-semibold">{{ employee.cargo || '—' }}</div>
+      <div class="text-xl font-semibold">{{ employee.puesto || '—' }}</div>
     </div>
 
     <div class="px-6 py-4 flex items-center justify-between gap-4 bg-black/10">

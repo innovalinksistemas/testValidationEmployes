@@ -21,24 +21,23 @@ onMounted(load)
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase()
   return employees.value.filter((e) => {
-    if (statusFilter.value !== 'todos' && e.estado !== statusFilter.value) return false
+    if (statusFilter.value !== 'todos' && e.activo !== (statusFilter.value === 'activo')) return false
     if (!q) return true
     const qCedula = normalizeCedula(q)
     if (qCedula && e.id.includes(qCedula)) return true
-    return [e.nombre, e.cargo, e.departamento].some((v) => String(v || '').toLowerCase().includes(q))
+    return [e.numeroEmpleado, e.nombre, e.codigoContrato, e.departamento, e.categoria, e.puesto].some((v) => String(v || '').toLowerCase().includes(q))
   })
 })
 
 const counts = computed(() => ({
   total: employees.value.length,
-  activos: employees.value.filter((e) => e.estado === 'activo').length,
-  inactivos: employees.value.filter((e) => e.estado !== 'activo').length,
+  activos: employees.value.filter((e) => e.activo).length,
+  inactivos: employees.value.filter((e) => !e.activo).length,
 }))
 
 async function toggle(emp) {
-  const next = emp.estado === 'activo' ? 'inactivo' : 'activo'
   try {
-    const updated = await changeStatus(emp.id, next)
+    const updated = await changeStatus(emp.id, !emp.activo)
     Object.assign(emp, updated)
     confirmingId.value = null
   } catch {
@@ -68,7 +67,7 @@ async function toggle(emp) {
       <input
         v-model="search"
         type="search"
-        placeholder="Buscar por nombre, cédula, cargo…"
+        placeholder="Buscar por nombre, número, cédula, puesto…"
         class="flex-1 min-w-60 rounded-lg border border-slate-300 bg-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
       />
       <select
@@ -87,22 +86,25 @@ async function toggle(emp) {
       <table class="w-full text-sm">
         <thead class="bg-slate-50 text-left text-slate-600">
           <tr>
+            <th class="px-4 py-3 font-medium">No.</th>
             <th class="px-4 py-3 font-medium">Cédula</th>
             <th class="px-4 py-3 font-medium">Nombre</th>
-            <th class="px-4 py-3 font-medium hidden lg:table-cell">Cargo / Depto.</th>
+            <th class="px-4 py-3 font-medium hidden lg:table-cell">Puesto / Depto.</th>
+            <th class="px-4 py-3 font-medium hidden lg:table-cell">Categoría / Contrato</th>
             <th class="px-4 py-3 font-medium">Estado</th>
             <th class="px-4 py-3 font-medium text-right">Acciones</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100">
           <tr v-if="loading">
-            <td colspan="5" class="px-4 py-8 text-center text-slate-500">Cargando…</td>
+            <td colspan="7" class="px-4 py-8 text-center text-slate-500">Cargando…</td>
           </tr>
           <tr v-else-if="!filtered.length">
-            <td colspan="5" class="px-4 py-8 text-center text-slate-500">No hay empleados que coincidan.</td>
+            <td colspan="7" class="px-4 py-8 text-center text-slate-500">No hay empleados que coincidan.</td>
           </tr>
           <template v-else>
           <tr v-for="emp in filtered" :key="emp.id" class="hover:bg-slate-50">
+            <td class="px-4 py-3 font-mono text-xs whitespace-nowrap">{{ emp.numeroEmpleado || '—' }}</td>
             <td class="px-4 py-3 font-mono text-xs whitespace-nowrap">{{ formatCedula(emp.id) }}</td>
             <td class="px-4 py-3 font-medium">
               <div class="flex items-center gap-2">
@@ -111,23 +113,26 @@ async function toggle(emp) {
               </div>
             </td>
             <td class="px-4 py-3 hidden lg:table-cell">
-              <div>{{ emp.cargo }}</div>
+              <div>{{ emp.puesto }}</div>
               <div class="text-xs text-slate-500">{{ emp.departamento }}</div>
             </td>
+            <td class="px-4 py-3 hidden lg:table-cell">
+              <div>{{ emp.categoria }}</div>
+              <div class="text-xs text-slate-500">{{ emp.codigoContrato }}</div>
+            </td>
             <td class="px-4 py-3">
-              <StatusBadge :estado="emp.estado" />
-              <div v-if="emp.fechaBaja" class="text-[11px] text-slate-500 mt-0.5">Baja: {{ emp.fechaBaja }}</div>
+              <StatusBadge :activo="emp.activo" />
             </td>
             <td class="px-4 py-3">
               <div class="flex justify-end gap-2 whitespace-nowrap">
                 <template v-if="confirmingId === emp.id">
                   <span class="self-center text-xs text-slate-600">
-                    ¿{{ emp.estado === 'activo' ? 'Dar de baja' : 'Reactivar' }}?
+                    ¿{{ emp.activo ? 'Dar de baja' : 'Reactivar' }}?
                   </span>
                   <button
                     :disabled="saving"
                     class="px-2.5 py-1 rounded-md text-white text-xs font-medium disabled:opacity-50"
-                    :class="emp.estado === 'activo' ? 'bg-red-600 hover:bg-red-700' : 'bg-emerald-600 hover:bg-emerald-700'"
+                    :class="emp.activo ? 'bg-red-600 hover:bg-red-700' : 'bg-emerald-600 hover:bg-emerald-700'"
                     @click="toggle(emp)"
                   >
                     Sí
@@ -145,12 +150,12 @@ async function toggle(emp) {
                   </RouterLink>
                   <button
                     class="px-2.5 py-1 rounded-md text-xs font-medium border"
-                    :class="emp.estado === 'activo'
+                    :class="emp.activo
                       ? 'border-red-300 text-red-700 hover:bg-red-50'
                       : 'border-emerald-300 text-emerald-700 hover:bg-emerald-50'"
                     @click="confirmingId = emp.id"
                   >
-                    {{ emp.estado === 'activo' ? 'Dar de baja' : 'Reactivar' }}
+                    {{ emp.activo ? 'Dar de baja' : 'Reactivar' }}
                   </button>
                 </template>
               </div>

@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import CardBack from '../../components/CardBack.vue'
 import EmployeeQrCard from '../../components/EmployeeQrCard.vue'
 import { DEFAULT_DESIGN, PRESETS, useCardDesign } from '../../composables/useCardDesign'
 import { useAsync } from '../../composables/useAsync'
@@ -16,7 +17,7 @@ const uploadError = ref('')
 const SAMPLE = {
   id: '00112345678',
   nombre: 'Nombre Apellido',
-  cargo: 'Puesto del colaborador',
+  puesto: 'Puesto del colaborador',
   departamento: 'Departamento',
   qrToken: 'ejemplo-de-token-qr',
 }
@@ -67,7 +68,9 @@ async function onImage(e, field) {
     draft.value[field] =
       field === 'logo'
         ? await imageFileToDataUrlFit(file, 400, 'image/png')
-        : await imageFileToDataUrlFit(file, 1000, 'image/jpeg', 0.8)
+        : field === 'backQrImage'
+          ? await imageFileToDataUrlFit(file, 800, 'image/png') // sin compresión, para que el QR quede nítido
+          : await imageFileToDataUrlFit(file, 1000, 'image/jpeg', 0.8)
     if (field === 'bgImage') draft.value.bgType = 'image'
   } catch (err) {
     uploadError.value = err.message
@@ -170,7 +173,11 @@ const btn = 'px-3 py-1.5 rounded-lg border border-slate-300 text-sm hover:bg-sla
 
         <section :class="section">
           <h2 class="font-semibold">Encabezado</h2>
-          <div class="grid sm:grid-cols-2 gap-3">
+          <label class="flex items-center gap-2 text-sm">
+            <input v-model="draft.showHeader" type="checkbox" class="accent-emerald-600" />
+            Mostrar el encabezado (empresa, subtítulo y logo)
+          </label>
+          <div v-if="draft.showHeader" class="grid sm:grid-cols-2 gap-3">
             <div>
               <label :class="label" for="company">Nombre de la empresa</label>
               <input id="company" v-model="draft.companyName" :class="input" />
@@ -180,7 +187,7 @@ const btn = 'px-3 py-1.5 rounded-lg border border-slate-300 text-sm hover:bg-sla
               <input id="subtitle" v-model="draft.subtitle" :class="input" />
             </div>
           </div>
-          <div class="flex items-center gap-3">
+          <div v-if="draft.showHeader" class="flex items-center gap-3">
             <div class="w-20 h-12 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden">
               <img v-if="draft.logo" :src="draft.logo" alt="Logo" class="max-w-full max-h-full object-contain" />
               <span v-else class="text-[10px] text-slate-400">Sin logo</span>
@@ -201,7 +208,7 @@ const btn = 'px-3 py-1.5 rounded-lg border border-slate-300 text-sm hover:bg-sla
               <input id="headerBg" v-model="draft.headerBg" type="color" :class="color" />
             </div>
             <div>
-              <label :class="label" for="headerText">Texto del encabezado</label>
+              <label :class="label" for="headerText">Texto del encabezado y pie</label>
               <input id="headerText" v-model="draft.headerText" type="color" :class="color" />
             </div>
           </div>
@@ -256,7 +263,11 @@ const btn = 'px-3 py-1.5 rounded-lg border border-slate-300 text-sm hover:bg-sla
         </section>
 
         <section :class="section">
-          <h2 class="font-semibold">Texto y foto</h2>
+          <h2 class="font-semibold">Texto, foto y QR</h2>
+          <label class="flex items-center gap-2 text-sm">
+            <input v-model="draft.showPhoto" type="checkbox" class="accent-emerald-600" />
+            Mostrar la foto del empleado
+          </label>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               <label :class="label" for="textColor">Color del texto</label>
@@ -266,13 +277,24 @@ const btn = 'px-3 py-1.5 rounded-lg border border-slate-300 text-sm hover:bg-sla
               <label :class="label" for="accent">Color de acento</label>
               <input id="accent" v-model="draft.accentColor" type="color" :class="color" />
             </div>
-            <div class="col-span-2 sm:col-span-1">
+            <div v-if="draft.showPhoto" class="col-span-2 sm:col-span-1">
               <label :class="label" for="shape">Forma de la foto</label>
               <select id="shape" v-model="draft.photoShape" :class="input">
                 <option value="rounded">Redondeada</option>
                 <option value="circle">Circular</option>
                 <option value="square">Cuadrada</option>
               </select>
+            </div>
+            <div class="col-span-2 sm:col-span-3">
+              <label :class="label" for="qrOffset">Subir el QR ({{ draft.qrOffset }} mm)</label>
+              <input
+                id="qrOffset"
+                v-model.number="draft.qrOffset"
+                type="range"
+                min="0"
+                :max="draft.orientation === 'horizontal' ? 8 : 35"
+                class="w-full accent-emerald-600"
+              />
             </div>
           </div>
         </section>
@@ -289,12 +311,68 @@ const btn = 'px-3 py-1.5 rounded-lg border border-slate-300 text-sm hover:bg-sla
             <label :class="label" for="footer">Texto del pie</label>
             <input id="footer" v-model="draft.footerText" maxlength="80" :class="input" />
           </div>
-          <p class="text-xs text-slate-500">El nombre, la foto y el código QR siempre se muestran.</p>
+          <p class="text-xs text-slate-500">El nombre y el código QR siempre se muestran.</p>
+        </section>
+
+        <section :class="section">
+          <h2 class="font-semibold">Reverso</h2>
+          <label class="flex items-center gap-2 text-sm">
+            <input v-model="draft.showBack" type="checkbox" class="accent-emerald-600" />
+            Incluir el reverso de la tarjeta
+          </label>
+          <template v-if="draft.showBack">
+            <p class="text-xs text-slate-500">El reverso es igual para todos los empleados.</p>
+            <div class="flex items-center gap-3">
+              <div class="w-20 h-20 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden">
+                <img v-if="draft.backQrImage" :src="draft.backQrImage" alt="QR del reverso" class="max-w-full max-h-full object-contain" />
+                <span v-else class="text-[10px] text-slate-400">Sin QR</span>
+              </div>
+              <label :class="btn">
+                {{ draft.backQrImage ? 'Cambiar QR' : 'Subir imagen del QR' }}
+                <input type="file" accept="image/*" class="hidden" @change="onImage($event, 'backQrImage')" />
+              </label>
+              <button v-if="draft.backQrImage" :class="btn" @click="draft.backQrImage = ''">Quitar</button>
+            </div>
+            <div v-if="draft.backQrImage" class="grid grid-cols-2 gap-3">
+              <div>
+                <label :class="label" for="backQrSize">Tamaño del QR ({{ draft.backQrSize }} mm)</label>
+                <input id="backQrSize" v-model.number="draft.backQrSize" type="range" min="15" max="45" class="w-full accent-emerald-600" />
+              </div>
+              <div>
+                <label :class="label" for="backQrOffset">Subir o bajar ({{ draft.backQrOffset }} mm)</label>
+                <input id="backQrOffset" v-model.number="draft.backQrOffset" type="range" min="-25" max="25" class="w-full accent-emerald-600" />
+              </div>
+            </div>
+            <div class="flex items-center gap-3">
+              <div class="w-20 h-12 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden">
+                <img v-if="draft.backBgImage" :src="draft.backBgImage" alt="Fondo del reverso" class="w-full h-full object-cover" />
+              </div>
+              <label :class="btn">
+                {{ draft.backBgImage ? 'Cambiar fondo' : 'Subir imagen de fondo' }}
+                <input type="file" accept="image/*" class="hidden" @change="onImage($event, 'backBgImage')" />
+              </label>
+              <button v-if="draft.backBgImage" :class="btn" @click="draft.backBgImage = ''">Quitar</button>
+            </div>
+            <div>
+              <label :class="label" for="backText">Texto bajo el QR (opcional)</label>
+              <textarea id="backText" v-model="draft.backText" rows="2" maxlength="200" :class="input" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div v-if="!draft.backBgImage">
+                <label :class="label" for="backBgColor">Color de fondo</label>
+                <input id="backBgColor" v-model="draft.backBgColor" type="color" :class="color" />
+              </div>
+              <div>
+                <label :class="label" for="backTextColor">Color del texto</label>
+                <input id="backTextColor" v-model="draft.backTextColor" type="color" :class="color" />
+              </div>
+            </div>
+          </template>
         </section>
       </div>
 
       <!-- Vista previa -->
-      <div class="lg:sticky lg:top-6 flex flex-col items-center gap-3">
+      <div class="lg:sticky lg:top-6 flex flex-col items-center gap-3 print:block">
         <div class="print:hidden w-full">
           <label :class="label" for="sample">Vista previa con</label>
           <select id="sample" v-model="sampleId" :class="input">
@@ -302,7 +380,10 @@ const btn = 'px-3 py-1.5 rounded-lg border border-slate-300 text-sm hover:bg-sla
             <option v-for="e in employees" :key="e.id" :value="e.id">{{ e.nombre }}</option>
           </select>
         </div>
-        <EmployeeQrCard :employee="sample" :design="draft" />
+        <div class="flex flex-col items-center gap-4 print:block" :class="draft.orientation === 'vertical' && 'xl:flex-row'">
+          <EmployeeQrCard :employee="sample" :design="draft" />
+          <CardBack :design="draft" />
+        </div>
         <p class="text-xs text-slate-500 print:hidden">Tamaño real al imprimir: 54 × 85.6 mm (tamaño tarjeta)</p>
         <button :class="btn" class="print:hidden" @click="printTest">Imprimir prueba</button>
       </div>

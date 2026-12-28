@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { generateQrDataUrl } from '../utils/qr'
 import { formatCedula } from '../utils/cedula'
 import { photoOf } from '../config'
-import { useCardDesign } from '../composables/useCardDesign'
+import { CARD_FONTS, useCardDesign } from '../composables/useCardDesign'
 
 const props = defineProps({
   employee: { type: Object, required: true },
@@ -27,12 +27,6 @@ watch(
 )
 defineExpose({ qrUrl })
 
-const fonts = {
-  sans: 'ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif',
-  serif: 'Georgia, "Times New Roman", serif',
-  rounded: '"Trebuchet MS", "Segoe UI", sans-serif',
-}
-
 function hexToRgba(hex, alpha) {
   const h = String(hex || '#000000').replace('#', '')
   const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16)
@@ -48,7 +42,7 @@ const cardStyle = computed(() => {
     const o = hexToRgba(x.bgColor, (x.bgOverlay ?? 0) / 100)
     background = `linear-gradient(${o}, ${o}), url("${x.bgImage}") center / cover no-repeat`
   }
-  return { background, color: x.textColor, fontFamily: fonts[x.font] || fonts.sans }
+  return { background, color: x.textColor, fontFamily: CARD_FONTS[x.font] || CARD_FONTS.sans }
 })
 
 const bandStyle = computed(() => ({
@@ -60,11 +54,18 @@ const photoStyle = computed(() => ({
   borderColor: d.value.accentColor,
   borderRadius: { circle: '50%', rounded: '2em', square: '0.4em' }[d.value.photoShape] || '2em',
 }))
+
+// 1em = 1mm. En horizontal el QR está centrado, así que el margen sube solo la mitad;
+// el tope evita que se salga de la tarjeta.
+const qrStyle = computed(() => {
+  const mm = d.value.qrOffset || 0
+  return { marginBottom: `${d.value.orientation === 'horizontal' ? Math.min(mm * 2, 16) : mm}em` }
+})
 </script>
 
 <template>
   <div class="id-card" :class="d.orientation === 'horizontal' ? 'is-h' : 'is-v'" :style="cardStyle">
-    <header class="id-header" :style="bandStyle">
+    <header v-if="d.showHeader" class="id-header" :style="bandStyle">
       <img v-if="d.logo" :src="d.logo" class="id-logo" alt="Logo" />
       <div class="id-header-text">
         <div class="id-company">{{ d.companyName }}</div>
@@ -73,16 +74,16 @@ const photoStyle = computed(() => ({
     </header>
 
     <div class="id-body">
-      <img :src="photoOf(employee)" class="id-photo" :style="photoStyle" alt="Fotografía del empleado" />
-      <div class="id-info">
+      <img v-if="d.showPhoto" :src="photoOf(employee)" class="id-photo" :style="photoStyle" alt="Fotografía del empleado" />
+      <div class="id-info" :class="{ 'no-photo': !d.showPhoto }">
         <div class="id-name">{{ employee.nombre }}</div>
-        <div v-if="d.showCargo && employee.cargo" class="id-cargo" :style="{ color: d.accentColor }">
-          {{ employee.cargo }}
+        <div v-if="d.showCargo && employee.puesto" class="id-cargo" :style="{ color: d.accentColor }">
+          {{ employee.puesto }}
         </div>
         <div v-if="d.showDepartamento && employee.departamento" class="id-small">{{ employee.departamento }}</div>
         <div v-if="d.showCedula && employee.id" class="id-small">Cédula: {{ formatCedula(employee.id) }}</div>
       </div>
-      <div class="id-qr">
+      <div class="id-qr" :style="qrStyle">
         <img v-if="qrUrl" :src="qrUrl" alt="Código QR" />
       </div>
     </div>
@@ -178,6 +179,10 @@ const photoStyle = computed(() => ({
 .id-info {
   min-width: 0;
 }
+/* Sin foto, el texto se centra en el espacio libre sobre el QR */
+.is-v .id-info.no-photo {
+  margin-top: auto;
+}
 .is-h .id-info {
   flex: 1;
 }
@@ -235,6 +240,7 @@ const photoStyle = computed(() => ({
   .id-card {
     font-size: 1mm;
     box-shadow: none;
+    margin-inline: auto;
     break-inside: avoid;
   }
 }
